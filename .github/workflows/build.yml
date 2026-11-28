@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den v26 - Tambah Donatur
+name: Build Musaji'Den v27 - Riwayat dan Tombol Suka
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
     branches:
       - main
     paths:
-      - 'MusajiDen-Android-Source-v26-Tambah-Donatur.zip'
+      - 'MusajiDen-Android-Source-v27-Riwayat-dan-Tombol-Suka.zip'
       - '.github/workflows/build.yml'
 
 jobs:
@@ -55,11 +55,11 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Extract Musaji'Den v26 source
+      - name: Extract Musaji'Den v27 source
         shell: bash
         run: |
           mkdir -p extracted
-          unzip -q MusajiDen-Android-Source-v26-Tambah-Donatur.zip -d extracted
+          unzip -q MusajiDen-Android-Source-v27-Riwayat-dan-Tombol-Suka.zip -d extracted
 
           PROJECT_DIR="extracted/JumatBerkahAndroid"
 
@@ -75,9 +75,9 @@ jobs:
         shell: bash
         run: |
           cd "$PROJECT_DIR"
-          grep -q "versionCode 14" app/build.gradle
-          grep -q "versionName '1.13'" app/build.gradle
-          echo "Versi v26 terverifikasi"
+          grep -q "versionCode 15" app/build.gradle
+          grep -q "versionName '1.14'" app/build.gradle
+          echo "Versi v27 terverifikasi"
 
       - name: Restore existing release signing key
         env:
@@ -112,9 +112,9 @@ jobs:
 
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
 
-      - name: Upload Musaji'Den v26 APK
+      - name: Upload Musaji'Den v27 APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v26-Tambah-Donatur-APK
+          name: MusajiDen-v27-Riwayat-dan-Tombol-Suka-APK
           path: extracted/JumatBerkahAndroid/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
