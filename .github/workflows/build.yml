@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den v30 - Konfirmasi Bendahara
+name: Build Musaji'Den v31 - Metode Pembayaran Donasi
 
 on:
   workflow_dispatch:
@@ -7,11 +7,15 @@ on:
     branches:
       - main
     paths:
-      - 'MusajiDen-Android-Source-v30-Konfirmasi-Bendahara.zip'
+      - 'MusajiDen-Android-Source-v31-Metode-Pembayaran-Donasi.zip'
       - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Signed Musaji'Den APK
     runs-on: ubuntu-latest
 
     steps:
@@ -24,8 +28,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
       - name: Locate Android SDK Manager
-        shell: bash
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit)"
 
@@ -38,58 +46,62 @@ jobs:
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
 
       - name: Accept Android SDK licenses
-        shell: bash
         run: |
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
           set -o pipefail
 
-      - name: Install Android SDK 35
-        shell: bash
+      - name: Install Android SDK packages
         run: |
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Set up Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Extract Musaji'Den v30 source
-        shell: bash
+      - name: Extract Musaji'Den v31 source
         run: |
-          mkdir -p extracted
+          ZIP_FILE="MusajiDen-Android-Source-v31-Metode-Pembayaran-Donasi.zip"
 
-          unzip -q \
-            MusajiDen-Android-Source-v30-Konfirmasi-Bendahara.zip \
-            -d extracted
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "File source v31 tidak ditemukan: $ZIP_FILE"
+            exit 1
+          fi
+
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
 
           PROJECT_DIR="extracted/JumatBerkahAndroid"
 
-          test -f "$PROJECT_DIR/settings.gradle"
-          test -f "$PROJECT_DIR/build.gradle"
-          test -f "$PROJECT_DIR/app/build.gradle"
-          test -f "$PROJECT_DIR/app/src/main/assets/index.html"
-          test -f "$PROJECT_DIR/app/src/main/java/com/masjidistiqamah/jumatberkah/MainActivity.java"
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
+            echo "settings.gradle tidak ditemukan"
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "app/build.gradle tidak ditemukan"
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/app/src/main/assets/index.html" ]; then
+            echo "index.html tidak ditemukan"
+            exit 1
+          fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Verify application version
-        shell: bash
+      - name: Verify application identity and version
         run: |
           cd "$PROJECT_DIR"
 
-          grep -q "versionCode 18" app/build.gradle
-          grep -q "versionName '1.17'" app/build.gradle
+          grep -q "applicationId 'com.masjidistiqamah.jumatberkah'" app/build.gradle
+          grep -q "versionCode 19" app/build.gradle
+          grep -q "versionName '1.18'" app/build.gradle
 
-          echo "Versi Musaji'Den v30 terverifikasi"
+          echo "Identitas dan versi aplikasi sesuai v31."
 
-      - name: Restore existing release signing key
+      - name: Restore private release signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        shell: bash
         run: |
           test -n "$ANDROID_KEYSTORE_BASE64" || {
             echo "Secret ANDROID_KEYSTORE_BASE64 belum tersedia"
@@ -106,24 +118,32 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        shell: bash
         run: |
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+
           cd "$PROJECT_DIR"
           gradle --no-daemon assembleRelease
 
       - name: Verify APK signature
-        shell: bash
         run: |
           APK="$PROJECT_DIR/app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
 
-          test -s "$APK"
+          if [ ! -f "$APK" ]; then
+            echo "APK release tidak ditemukan"
+            exit 1
+          fi
 
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
-            verify --verbose "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
 
-      - name: Upload Musaji'Den v30 APK
+          echo "APK berhasil dibangun dan tanda tangan berhasil diverifikasi."
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v30-Konfirmasi-Bendahara-APK
+          name: MusajiDen-v31-Metode-Pembayaran-Donasi
           path: extracted/JumatBerkahAndroid/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 30
