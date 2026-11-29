@@ -29,15 +29,53 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
+      - name: Locate preinstalled Android SDK
+        id: android_sdk
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "Android SDK directory not found: $SDK_ROOT"
+            exit 1
+          fi
+
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/tools/bin" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 5 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+
+          echo "sdk_root=$SDK_ROOT" >> "$GITHUB_OUTPUT"
+          echo "sdkmanager=$SDKMANAGER" >> "$GITHUB_OUTPUT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          echo "Found Android SDK: $SDK_ROOT"
+          echo "Found sdkmanager: $SDKMANAGER"
+
+      - name: Install Android SDK packages
+        shell: bash
+        env:
+          SDK_ROOT: ${{ steps.android_sdk.outputs.sdk_root }}
+          SDKMANAGER: ${{ steps.android_sdk.outputs.sdkmanager }}
+        run: |
+          set -euo pipefail
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Extract Musaji'Den v42 source ZIP
         id: extract_source
@@ -45,22 +83,25 @@ jobs:
         run: |
           set -euo pipefail
 
-          mapfile -t SOURCE_ZIPS < <(find . -maxdepth 1 -type f -iname '*v42*.zip' -print | sort)
+          mapfile -t SOURCE_ZIPS < <(
+            find . -maxdepth 1 -type f -iname '*v42*.zip' -print | sort
+          )
 
           if [ "${#SOURCE_ZIPS[@]}" -eq 0 ]; then
             echo "No v42 source ZIP found in repository root."
+            echo "ZIP files found:"
             find . -maxdepth 1 -type f -iname '*.zip' -print
             exit 1
           fi
 
           if [ "${#SOURCE_ZIPS[@]}" -gt 1 ]; then
-            echo "More than one v42 ZIP found:"
+            echo "More than one v42 ZIP found. Keep only the intended source ZIP:"
             printf '%s\n' "${SOURCE_ZIPS[@]}"
             exit 1
           fi
 
           SOURCE_ZIP="${SOURCE_ZIPS[0]}"
-          echo "Using source archive: $SOURCE_ZIP"
+          echo "Extracting: $SOURCE_ZIP"
 
           mkdir -p extracted_source
           unzip -q "$SOURCE_ZIP" -d extracted_source
@@ -70,15 +111,22 @@ jobs:
           while IFS= read -r -d '' SETTINGS_FILE; do
             CANDIDATE="$(dirname "$SETTINGS_FILE")"
 
-            if [ -f "$CANDIDATE/app/build.gradle" ] || [ -f "$CANDIDATE/app/build.gradle.kts" ]; then
+            if [ -f "$CANDIDATE/app/build.gradle" ] || \
+               [ -f "$CANDIDATE/app/build.gradle.kts" ]; then
               PROJECT_DIR="$CANDIDATE"
               break
             fi
-          done < <(find extracted_source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print0)
+          done < <(
+            find extracted_source -type f \
+              \( -name settings.gradle -o -name settings.gradle.kts \) -print0
+          )
 
           if [ -z "$PROJECT_DIR" ]; then
             echo "Android Gradle project was not found inside the ZIP."
-            find extracted_source -maxdepth 7 -type f \( -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) -print
+            echo "Gradle files found:"
+            find extracted_source -type f \
+              \( -name settings.gradle -o -name settings.gradle.kts \
+              -o -name build.gradle -o -name build.gradle.kts \) -print
             exit 1
           fi
 
@@ -101,7 +149,8 @@ jobs:
 
           mkdir -p "$PROJECT_DIR/app"
 
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$PROJECT_DIR/app/release-key.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" \
+            | base64 --decode > "$PROJECT_DIR/app/release-key.jks"
 
           test -s "$PROJECT_DIR/app/release-key.jks"
           echo "Release signing key restored successfully."
