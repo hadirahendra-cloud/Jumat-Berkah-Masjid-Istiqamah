@@ -1,19 +1,19 @@
 
-name: Build Musaji'Den APK
+name: Build Musaji'Den APK v42
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
     paths:
-      - 'app/**'
-      - '*.gradle'
-      - 'gradle.properties'
+      - 'JumatBerkahAndroid/**'
       - '.github/workflows/build.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -29,11 +29,11 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      # Cari Android SDK dan sdkmanager secara eksplisit.
       - name: Locate Android SDK and sdkmanager
         shell: bash
         run: |
           set -euo pipefail
+
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 
           if [ ! -d "$SDK_ROOT" ]; then
@@ -49,22 +49,38 @@ jobs:
 
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager was not found under $SDK_ROOT"
-            find "$SDK_ROOT" -maxdepth 4 -type f -name sdkmanager -print || true
             exit 1
           fi
 
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+
           echo "Using sdkmanager: $SDKMANAGER"
 
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
+
           SDKMANAGER="$(command -v sdkmanager)"
+
           yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+          "$SDKMANAGER" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Verify project folder
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -f JumatBerkahAndroid/settings.gradle
+          test -f JumatBerkahAndroid/app/build.gradle
+
+          echo "Project folder verified: JumatBerkahAndroid"
 
       - name: Restore private release signing key
         env:
@@ -72,20 +88,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "Missing ANDROID_KEYSTORE_BASE64 secret"; exit 1; }
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
-          test -s app/release-key.jks
+
+          test -n "$ANDROID_KEYSTORE_BASE64" || {
+            echo "Missing ANDROID_KEYSTORE_BASE64 secret"
+            exit 1
+          }
+
+          mkdir -p JumatBerkahAndroid/app
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" \
+            | base64 --decode \
+            > JumatBerkahAndroid/app/release-key.jks
+
+          test -s JumatBerkahAndroid/app/release-key.jks
+
+          echo "Release signing key restored successfully."
 
       - name: Build signed release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle --no-daemon assembleRelease
+        working-directory: JumatBerkahAndroid
+        run: |
+          gradle --no-daemon assembleRelease
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
           name: MusajiDen-v42-Release-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          path: JumatBerkahAndroid/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
