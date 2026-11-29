@@ -1,4 +1,5 @@
-name: Build Musaji'Den APK v46
+
+name: Build Musaji'Den APK v47
 
 on:
   workflow_dispatch:
@@ -14,66 +15,29 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout source repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Find or extract Android source ZIP
+      - name: Locate Android project folder
         id: project
         shell: bash
         run: |
           set -euo pipefail
-
           PROJECT_DIR=""
-
-          # First, look for an already-extracted Android project.
           while IFS= read -r SETTINGS_FILE; do
             CANDIDATE="$(dirname "$SETTINGS_FILE")"
             if [ -f "$CANDIDATE/app/build.gradle" ] || [ -f "$CANDIDATE/app/build.gradle.kts" ]; then
               PROJECT_DIR="$CANDIDATE"
               break
             fi
-          done < <(find . -maxdepth 10 -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print)
-
-          # If no project is present, extract ZIP files from the repository.
+          done < <(find . -maxdepth 7 -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print)
           if [ -z "$PROJECT_DIR" ]; then
-            echo "No extracted Android project found. Searching source ZIP files..."
-            mkdir -p _android_source_extract
-
-            FOUND_ZIP=""
-            while IFS= read -r ZIP_FILE; do
-              if unzip -Z1 "$ZIP_FILE" | grep -Eq '(^|/)settings\.gradle(\.kts)?$'; then
-                FOUND_ZIP="$ZIP_FILE"
-                break
-              fi
-            done < <(find . -maxdepth 5 -type f -iname '*.zip' -not -path './_android_source_extract/*' -print)
-
-            if [ -z "$FOUND_ZIP" ]; then
-              echo "No source ZIP containing settings.gradle was found."
-              echo "Upload the Musaji'Den Android source ZIP to the repository, or commit the extracted project."
-              find . -maxdepth 5 -type f \( -iname '*.zip' -o -name settings.gradle -o -name settings.gradle.kts \) -print
-              exit 1
-            fi
-
-            echo "Extracting source archive: $FOUND_ZIP"
-            unzip -q "$FOUND_ZIP" -d _android_source_extract
-
-            while IFS= read -r SETTINGS_FILE; do
-              CANDIDATE="$(dirname "$SETTINGS_FILE")"
-              if [ -f "$CANDIDATE/app/build.gradle" ] || [ -f "$CANDIDATE/app/build.gradle.kts" ]; then
-                PROJECT_DIR="$CANDIDATE"
-                break
-              fi
-            done < <(find _android_source_extract -maxdepth 12 -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print)
-          fi
-
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Android project folder was not found after source extraction."
-            find . -maxdepth 12 -type f \( -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) -print
+            echo "Android project folder was not found."
+            echo "Expected settings.gradle and app/build.gradle in the same project directory."
+            find . -maxdepth 7 -type f \( -name settings.gradle -o -name build.gradle \) -print
             exit 1
           fi
-
           PROJECT_DIR="$(realpath "$PROJECT_DIR")"
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Android project found: $PROJECT_DIR"
@@ -93,30 +57,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-
           if [ ! -d "$SDK_ROOT" ]; then
             echo "Android SDK directory not found: $SDK_ROOT"
             exit 1
           fi
-
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
-
           if [ -z "$SDKMANAGER" ]; then
             SDKMANAGER="$(find "$SDK_ROOT/tools/bin" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
           fi
-
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager was not found under $SDK_ROOT"
-            find "$SDK_ROOT" -maxdepth 6 -type f -name sdkmanager -print || true
+            find "$SDK_ROOT" -maxdepth 5 -type f -name sdkmanager -print || true
             exit 1
           fi
-
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           echo "Using sdkmanager: $SDKMANAGER"
 
       - name: Install Android SDK packages
@@ -124,21 +82,7 @@ jobs:
         run: |
           set -euo pipefail
           yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Verify Android project
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f settings.gradle || test -f settings.gradle.kts
-          test -f app/build.gradle || test -f app/build.gradle.kts
-          echo "Project directory verified: $PWD"
-          echo "Application Gradle files:"
-          ls -l app/build.gradle*
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Restore private release signing key
         working-directory: ${{ steps.project.outputs.dir }}
@@ -147,15 +91,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
-          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+          test -n "$ANDROID_KEYSTORE_BASE64" || {
             echo "Secret ANDROID_KEYSTORE_BASE64 is missing."
             exit 1
-          fi
-
+          }
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
           test -s app/release-key.jks
-          echo "Release signing key restored."
 
       - name: Build signed release APK
         working-directory: ${{ steps.project.outputs.dir }}
@@ -166,25 +107,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
-          test -n "$ANDROID_KEYSTORE_PASSWORD" || {
-            echo "Secret ANDROID_KEYSTORE_PASSWORD is missing."
-            exit 1
-          }
-          test -n "$ANDROID_KEY_ALIAS" || {
-            echo "Secret ANDROID_KEY_ALIAS is missing."
-            exit 1
-          }
-          test -n "$ANDROID_KEY_PASSWORD" || {
-            echo "Secret ANDROID_KEY_PASSWORD is missing."
-            exit 1
-          }
-
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
           gradle --no-daemon assembleRelease
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v46-Release-APK
+          name: MusajiDen-v47-Release-APK
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
