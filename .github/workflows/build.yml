@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den v37 - Laporan Keuangan Bergambar
+name: Build Musaji'Den v38 - Fix Gambar Laporan dan Stempel DKM
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
     branches:
       - main
     paths:
-      - 'MusajiDen-Android-Source-v37-Laporan-Keuangan-Gambar-Stempel-DKM.zip'
+      - 'MusajiDen-Android-Source-v38-Fix-Gambar-Laporan-Stempel.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -27,13 +27,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Locate and extract v37 source ZIP
+      - name: Locate and extract v38 source ZIP
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="$(find . -maxdepth 6 -type f -iname 'MusajiDen-Android-Source-v37-Laporan-Keuangan-Gambar-Stempel-DKM.zip' -print -quit)"
+          ZIP_FILE="$(find . -maxdepth 6 -type f -iname 'MusajiDen-Android-Source-v38-Fix-Gambar-Laporan-Stempel.zip' -print -quit)"
           if [ -z "$ZIP_FILE" ]; then
-            echo "::error::Source ZIP v37 tidak ditemukan. Unggah ZIP v37 ke root repository."
+            echo "::error::Source ZIP v38 tidak ditemukan. Unggah ZIP v38 ke root repository."
             find . -maxdepth 6 -type f -iname '*.zip' -print || true
             exit 1
           fi
@@ -74,16 +74,16 @@ jobs:
           sdkmanager --sdk_root="$ANDROID_HOME" "build-tools;35.0.0"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
 
-      - name: Verify v37 report image and original DKM stamp
+      - name: Verify v38 embedded stamp and sharing bridge
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
           set -euo pipefail
-          test -s app/src/main/assets/stempel-dkm-istiqamah.png
-          grep -q 'async function shareMonthlyFinanceImage' app/src/main/assets/index.html
+          grep -q "stamp.src='data:image/png;base64," app/src/main/assets/index.html
           grep -q 'AndroidBridge.shareWhatsAppImage(imageData,caption)' app/src/main/assets/index.html
-          grep -q "versionCode 25" app/build.gradle
-          grep -q "versionName '1.24'" app/build.gradle
+          grep -q 'void shareWhatsAppImage(String dataUrl, String caption)' app/src/main/java/com/masjidistiqamah/jumatberkah/MainActivity.java
+          grep -q 'versionCode 26' app/build.gradle
+          grep -q "versionName '1.25'" app/build.gradle
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
@@ -117,11 +117,11 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.masjidistiqamah.jumatberkah' versionCode='25' versionName='1.24'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.masjidistiqamah.jumatberkah' versionCode='26' versionName='1.25'"
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v37-Laporan-Keuangan-Gambar-Stempel-DKM-APK
+          name: MusajiDen-v38-Fix-Gambar-Laporan-Stempel-DKM-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
