@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den v36 - Perbaikan Bagikan Laporan WhatsApp
+name: Build Musaji'Den v37 - Laporan Keuangan Bergambar
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
     branches:
       - main
     paths:
-      - 'MusajiDen-Android-Source-v36-Perbaikan-Bagikan-Laporan-WhatsApp.zip'
+      - 'MusajiDen-Android-Source-v37-Laporan-Keuangan-Gambar-Stempel-DKM.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -15,157 +15,113 @@ permissions:
 
 jobs:
   build:
-    name: Build Signed Musaji'Den v36 APK
     runs-on: ubuntu-latest
-
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Temurin Java 17
+      - name: Set up Java Temurin 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Locate and extract v37 source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE="$(find . -maxdepth 6 -type f -iname 'MusajiDen-Android-Source-v37-Laporan-Keuangan-Gambar-Stempel-DKM.zip' -print -quit)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "::error::Source ZIP v37 tidak ditemukan. Unggah ZIP v37 ke root repository."
+            find . -maxdepth 6 -type f -iname '*.zip' -print || true
+            exit 1
+          fi
+          unzip -t "$ZIP_FILE" >/dev/null
+          mkdir -p "$RUNNER_TEMP/musajiden-source"
+          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/musajiden-source"
+          PROJECT_DIR="$(find "$RUNNER_TEMP/musajiden-source" -type f -path '*/app/build.gradle' -print -quit | sed 's#/app/build.gradle$##')"
+          test -n "$PROJECT_DIR" || { echo "::error::app/build.gradle tidak ditemukan."; exit 1; }
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Use runner preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT" || { echo "::error::Android SDK bawaan runner tidak ditemukan."; exit 1; }
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          test -n "$SDKMANAGER" || { echo "::error::sdkmanager tidak ditemukan."; exit 1; }
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || true
+          set -o pipefail
+
+      - name: Install Android SDK packages - PATOKAN ABANG
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools"
+          sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-35"
+          sdkmanager --sdk_root="$ANDROID_HOME" "build-tools;35.0.0"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+
+      - name: Verify v37 report image and original DKM stamp
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/src/main/assets/stempel-dkm-istiqamah.png
+          grep -q 'async function shareMonthlyFinanceImage' app/src/main/assets/index.html
+          grep -q 'AndroidBridge.shareWhatsAppImage(imageData,caption)' app/src/main/assets/index.html
+          grep -q "versionCode 25" app/build.gradle
+          grep -q "versionName '1.24'" app/build.gradle
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Locate Android SDK Manager
-        run: |
-          SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit)"
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager tidak ditemukan"
-            exit 1
-          fi
-
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-
-      - name: Accept Android SDK licenses
-        run: |
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          set -o pipefail
-
-      - name: Install Android SDK packages
-        run: |
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Extract Musaji'Den v36 source
-        run: |
-          ZIP_FILE="MusajiDen-Android-Source-v36-Perbaikan-Bagikan-Laporan-WhatsApp.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "File source v36 tidak ditemukan"
-            exit 1
-          fi
-
-          unzip -t "$ZIP_FILE" >/dev/null
-
-          mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
-
-          PROJECT_DIR="extracted/JumatBerkahAndroid"
-
-          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
-            echo "settings.gradle tidak ditemukan"
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
-            echo "app/build.gradle tidak ditemukan"
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/src/main/assets/index.html" ]; then
-            echo "index.html tidak ditemukan"
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/src/main/java/com/masjidistiqamah/jumatberkah/MainActivity.java" ]; then
-            echo "MainActivity.java tidak ditemukan"
-            exit 1
-          fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Verify application identity and version
-        run: |
-          cd "$PROJECT_DIR"
-
-          grep -q "applicationId 'com.masjidistiqamah.jumatberkah'" app/build.gradle
-          grep -q "versionCode 24" app/build.gradle
-          grep -q "versionName '1.23'" app/build.gradle
-
-          echo "Identitas dan versi aplikasi sesuai v36."
-
-      - name: Verify WhatsApp sharing bridge
-        run: |
-          cd "$PROJECT_DIR"
-
-          grep -q 'addJavascriptInterface(new AndroidBridge(), "AndroidBridge")' \
-            app/src/main/java/com/masjidistiqamah/jumatberkah/MainActivity.java
-
-          grep -q 'void shareWhatsApp(String message)' \
-            app/src/main/java/com/masjidistiqamah/jumatberkah/MainActivity.java
-
-          grep -q 'AndroidBridge.shareWhatsApp(message)' \
-            app/src/main/assets/index.html
-
-          echo "Pemeriksaan WhatsApp bridge berhasil."
-
       - name: Restore existing release signing key
+        working-directory: ${{ env.PROJECT_DIR }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
         run: |
-          test -n "$ANDROID_KEYSTORE_BASE64" || {
-            echo "Secret ANDROID_KEYSTORE_BASE64 belum tersedia"
-            exit 1
-          }
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Secret ANDROID_KEYSTORE_BASE64 belum diisi."; exit 1; }
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
+          test -s app/release-key.jks
 
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode \
-            > "$PROJECT_DIR/app/release-key.jks"
-
-          test -s "$PROJECT_DIR/app/release-key.jks"
-
-      - name: Build signed release APK
+      - name: Build signed Release APK
+        working-directory: ${{ env.PROJECT_DIR }}
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
         run: |
+          set -euo pipefail
           test -n "$ANDROID_KEYSTORE_PASSWORD"
           test -n "$ANDROID_KEY_ALIAS"
           test -n "$ANDROID_KEY_PASSWORD"
-
-          cd "$PROJECT_DIR"
-          gradle --no-daemon assembleRelease
-
-      - name: Verify APK signature
-        run: |
-          APK="$PROJECT_DIR/app/build/outputs/apk/release/app-release.apk"
-          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-
-          if [ ! -f "$APK" ]; then
-            echo "APK release tidak ditemukan"
-            exit 1
-          fi
-
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
-
-          echo "APK dan tanda tangan berhasil diverifikasi."
+          gradle --no-daemon clean assembleRelease
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.masjidistiqamah.jumatberkah' versionCode='25' versionName='1.24'"
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v36-Perbaikan-Bagikan-Laporan-WhatsApp
-          path: extracted/JumatBerkahAndroid/app/build/outputs/apk/release/app-release.apk
+          name: MusajiDen-v37-Laporan-Keuangan-Gambar-Stempel-DKM-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 30
