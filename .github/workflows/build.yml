@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den v32 - Tata Letak Nominal Donasi
+name: Build Musaji'Den v33 - Header Tetap Petunjuk Pintar
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
     branches:
       - main
     paths:
-      - 'MusajiDen-Android-Source-v32-TataLetak-Nominal-Donasi.zip'
+      - 'MusajiDen-Android-Source-v33-Header-Tetap-Petunjuk-Pintar.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -58,12 +58,12 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Extract Musaji'Den v32 source
+      - name: Extract Musaji'Den v33 source
         run: |
-          ZIP_FILE="MusajiDen-Android-Source-v32-TataLetak-Nominal-Donasi.zip"
+          ZIP_FILE="MusajiDen-Android-Source-v33-Header-Tetap-Petunjuk-Pintar.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "File source v32 tidak ditemukan: $ZIP_FILE"
+            echo "File source v33 tidak ditemukan: $ZIP_FILE"
             exit 1
           fi
 
@@ -94,10 +94,10 @@ jobs:
           cd "$PROJECT_DIR"
 
           grep -q "applicationId 'com.masjidistiqamah.jumatberkah'" app/build.gradle
-          grep -q "versionCode 20" app/build.gradle
-          grep -q "versionName '1.19'" app/build.gradle
+          grep -q "versionCode 21" app/build.gradle
+          grep -q "versionName '1.20'" app/build.gradle
 
-          echo "Identitas dan versi aplikasi sesuai v32."
+          echo "Identitas dan versi aplikasi sesuai v33."
 
       - name: Restore private release signing key
         env:
@@ -143,7 +143,7 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v32-TataLetak-Nominal-Donasi
+          name: MusajiDen-v33-Header-Tetap-Petunjuk-Pintar
           path: extracted/JumatBerkahAndroid/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
