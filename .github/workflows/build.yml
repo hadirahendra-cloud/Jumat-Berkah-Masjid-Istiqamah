@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den APK v42
+name: Build Musaji'Den APK v43
 
 on:
   workflow_dispatch:
@@ -7,12 +7,16 @@ on:
     branches:
       - main
     paths:
-      - '**.zip'
+      - 'MusajiDen-Android-Source-v43-Perbaikan-Kartu-JumatBerkah-Stempel.zip'
       - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -29,108 +33,88 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Locate preinstalled Android SDK
-        id: android_sdk
+      - name: Locate Android SDK and sdkmanager
         shell: bash
         run: |
           set -euo pipefail
 
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-
           if [ ! -d "$SDK_ROOT" ]; then
             echo "Android SDK directory not found: $SDK_ROOT"
             exit 1
           fi
 
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
-
           if [ -z "$SDKMANAGER" ]; then
             SDKMANAGER="$(find "$SDK_ROOT/tools/bin" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
           fi
-
           if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found under $SDK_ROOT"
-            find "$SDK_ROOT" -maxdepth 5 -type f -name sdkmanager -print || true
+            echo "sdkmanager was not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 6 -type f -name sdkmanager -print || true
             exit 1
           fi
 
-          echo "sdk_root=$SDK_ROOT" >> "$GITHUB_OUTPUT"
-          echo "sdkmanager=$SDKMANAGER" >> "$GITHUB_OUTPUT"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-
-          echo "Found Android SDK: $SDK_ROOT"
-          echo "Found sdkmanager: $SDKMANAGER"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+          echo "Using sdkmanager: $SDKMANAGER"
 
       - name: Install Android SDK packages
         shell: bash
-        env:
-          SDK_ROOT: ${{ steps.android_sdk.outputs.sdk_root }}
-          SDKMANAGER: ${{ steps.android_sdk.outputs.sdkmanager }}
         run: |
           set -euo pipefail
-
-          yes | "$SDKMANAGER" --licenses || true
-
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+          "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses < /dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Extract Musaji'Den v42 source ZIP
+      - name: Extract Musaji'Den v43 source ZIP
         id: extract_source
         shell: bash
         run: |
           set -euo pipefail
 
-          mapfile -t SOURCE_ZIPS < <(
-            find . -maxdepth 1 -type f -iname '*v42*.zip' -print | sort
-          )
-
-          if [ "${#SOURCE_ZIPS[@]}" -eq 0 ]; then
-            echo "No v42 source ZIP found in repository root."
-            echo "ZIP files found:"
-            find . -maxdepth 1 -type f -iname '*.zip' -print
+          SOURCE_ZIP="MusajiDen-Android-Source-v43-Perbaikan-Kartu-JumatBerkah-Stempel.zip"
+          if [ ! -f "$SOURCE_ZIP" ]; then
+            echo "Source ZIP not found in repository root: $SOURCE_ZIP"
+            echo "ZIP files available in repository root:"
+            find . -maxdepth 1 -type f -iname '*.zip' -print || true
             exit 1
           fi
-
-          if [ "${#SOURCE_ZIPS[@]}" -gt 1 ]; then
-            echo "More than one v42 ZIP found. Keep only the intended source ZIP:"
-            printf '%s\n' "${SOURCE_ZIPS[@]}"
-            exit 1
-          fi
-
-          SOURCE_ZIP="${SOURCE_ZIPS[0]}"
-          echo "Extracting: $SOURCE_ZIP"
 
           mkdir -p extracted_source
+          unzip -tq "$SOURCE_ZIP"
           unzip -q "$SOURCE_ZIP" -d extracted_source
 
           PROJECT_DIR=""
-
           while IFS= read -r -d '' SETTINGS_FILE; do
             CANDIDATE="$(dirname "$SETTINGS_FILE")"
-
-            if [ -f "$CANDIDATE/app/build.gradle" ] || \
-               [ -f "$CANDIDATE/app/build.gradle.kts" ]; then
+            if [ -f "$CANDIDATE/app/build.gradle" ] || [ -f "$CANDIDATE/app/build.gradle.kts" ]; then
               PROJECT_DIR="$CANDIDATE"
               break
             fi
-          done < <(
-            find extracted_source -type f \
-              \( -name settings.gradle -o -name settings.gradle.kts \) -print0
-          )
+          done < <(find extracted_source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print0)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Android Gradle project was not found inside the ZIP."
-            echo "Gradle files found:"
-            find extracted_source -type f \
-              \( -name settings.gradle -o -name settings.gradle.kts \
-              -o -name build.gradle -o -name build.gradle.kts \) -print
+            while IFS= read -r -d '' APP_GRADLE; do
+              CANDIDATE="$(dirname "$(dirname "$APP_GRADLE")")"
+              if [ -f "$CANDIDATE/build.gradle" ] || [ -f "$CANDIDATE/build.gradle.kts" ]; then
+                PROJECT_DIR="$CANDIDATE"
+                break
+              fi
+            done < <(find extracted_source -type f \( -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) -print0)
+          fi
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Android Gradle project was not found inside the v43 ZIP."
+            find extracted_source -maxdepth 8 -type f \( -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) -print
             exit 1
           fi
 
           PROJECT_DIR="$(realpath "$PROJECT_DIR")"
+          test -f "$PROJECT_DIR/app/build.gradle" -o -f "$PROJECT_DIR/app/build.gradle.kts"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Android project found at: $PROJECT_DIR"
 
@@ -142,18 +126,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "Missing ANDROID_KEYSTORE_BASE64 secret"
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "Missing GitHub Actions secret: ANDROID_KEYSTORE_BASE64"
             exit 1
           fi
 
           mkdir -p "$PROJECT_DIR/app"
-
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" \
-            | base64 --decode > "$PROJECT_DIR/app/release-key.jks"
-
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$PROJECT_DIR/app/release-key.jks"
           test -s "$PROJECT_DIR/app/release-key.jks"
-          echo "Release signing key restored successfully."
+          echo "Release signing key restored at the Android app module."
 
       - name: Build signed release APK
         env:
@@ -164,12 +145,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
+          test -n "${ANDROID_KEYSTORE_PASSWORD:-}" || { echo "Missing ANDROID_KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "${ANDROID_KEY_ALIAS:-}" || { echo "Missing ANDROID_KEY_ALIAS secret"; exit 1; }
+          test -n "${ANDROID_KEY_PASSWORD:-}" || { echo "Missing ANDROID_KEY_PASSWORD secret"; exit 1; }
+
           cd "$PROJECT_DIR"
-          gradle --no-daemon assembleRelease
+          gradle --no-daemon --stacktrace assembleRelease
+
+          APK="$PROJECT_DIR/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          echo "Release APK built successfully: $APK"
 
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v42-Release-APK
+          name: MusajiDen-v43-Release-APK
           path: ${{ steps.extract_source.outputs.project_dir }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 14
