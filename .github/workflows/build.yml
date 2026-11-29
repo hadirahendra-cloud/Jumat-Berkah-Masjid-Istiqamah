@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den v35 - Perbaikan Tampilan Final
+name: Build Musaji'Den v36 - Perbaikan Bagikan Laporan WhatsApp
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
     branches:
       - main
     paths:
-      - 'MusajiDen-Android-Source-v35-Perbaikan-Tampilan-Final.zip'
+      - 'MusajiDen-Android-Source-v36-Perbaikan-Bagikan-Laporan-WhatsApp.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Signed Musaji'Den v35 APK
+    name: Build Signed Musaji'Den v36 APK
     runs-on: ubuntu-latest
 
     steps:
@@ -58,12 +58,12 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Extract Musaji'Den v35 source
+      - name: Extract Musaji'Den v36 source
         run: |
-          ZIP_FILE="MusajiDen-Android-Source-v35-Perbaikan-Tampilan-Final.zip"
+          ZIP_FILE="MusajiDen-Android-Source-v36-Perbaikan-Bagikan-Laporan-WhatsApp.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "File source v35 tidak ditemukan"
+            echo "File source v36 tidak ditemukan"
             exit 1
           fi
 
@@ -89,6 +89,11 @@ jobs:
             exit 1
           fi
 
+          if [ ! -f "$PROJECT_DIR/app/src/main/java/com/masjidistiqamah/jumatberkah/MainActivity.java" ]; then
+            echo "MainActivity.java tidak ditemukan"
+            exit 1
+          fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Verify application identity and version
@@ -96,10 +101,25 @@ jobs:
           cd "$PROJECT_DIR"
 
           grep -q "applicationId 'com.masjidistiqamah.jumatberkah'" app/build.gradle
-          grep -q "versionCode 23" app/build.gradle
-          grep -q "versionName '1.22'" app/build.gradle
+          grep -q "versionCode 24" app/build.gradle
+          grep -q "versionName '1.23'" app/build.gradle
 
-          echo "Identitas dan versi aplikasi sesuai v35."
+          echo "Identitas dan versi aplikasi sesuai v36."
+
+      - name: Verify WhatsApp sharing bridge
+        run: |
+          cd "$PROJECT_DIR"
+
+          grep -q 'addJavascriptInterface(new AndroidBridge(), "AndroidBridge")' \
+            app/src/main/java/com/masjidistiqamah/jumatberkah/MainActivity.java
+
+          grep -q 'void shareWhatsApp(String message)' \
+            app/src/main/java/com/masjidistiqamah/jumatberkah/MainActivity.java
+
+          grep -q 'AndroidBridge.shareWhatsApp(message)' \
+            app/src/main/assets/index.html
+
+          echo "Pemeriksaan WhatsApp bridge berhasil."
 
       - name: Restore existing release signing key
         env:
@@ -145,7 +165,7 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v35-Perbaikan-Tampilan-Final
+          name: MusajiDen-v36-Perbaikan-Bagikan-Laporan-WhatsApp
           path: extracted/JumatBerkahAndroid/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
