@@ -1,132 +1,57 @@
 
-name: Build Musaji'Den v40 - Perbaikan Posisi Tanda Tangan dan Stempel
+name: Build Musaji'Den APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
     paths:
-      - 'MusajiDen-Android-Source-v40-Perbaikan-Posisi-Tanda-Tangan-Stempel.zip'
+      - 'app/**'
+      - '*.gradle'
+      - 'gradle.properties'
       - '.github/workflows/build.yml'
-
-permissions:
-  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Java Temurin 17
+      - name: Set up Temurin Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Locate and extract v40 source ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZIP_FILE="$(find . -maxdepth 6 -type f -iname 'MusajiDen-Android-Source-v40-Perbaikan-Posisi-Tanda-Tangan-Stempel.zip' -print -quit)"
-          if [ -z "$ZIP_FILE" ]; then
-            echo "::error::Source ZIP v40 tidak ditemukan. Unggah ZIP v40 ke root repository."
-            find . -maxdepth 6 -type f -iname '*.zip' -print || true
-            exit 1
-          fi
-          unzip -t "$ZIP_FILE" >/dev/null
-          mkdir -p "$RUNNER_TEMP/musajiden-source"
-          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/musajiden-source"
-          PROJECT_DIR="$(find "$RUNNER_TEMP/musajiden-source" -type f -path '*/app/build.gradle' -print -quit | sed 's#/app/build.gradle$##')"
-          test -n "$PROJECT_DIR" || { echo "::error::app/build.gradle tidak ditemukan."; exit 1; }
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Use runner preinstalled Android SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          test -d "$SDK_ROOT" || { echo "::error::Android SDK bawaan runner tidak ditemukan."; exit 1; }
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
-          test -n "$SDKMANAGER" || { echo "::error::sdkmanager tidak ditemukan."; exit 1; }
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-
-      - name: Accept Android SDK licenses
-        shell: bash
-        run: |
-          set -euo pipefail
-          set +o pipefail
-          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || true
-          set -o pipefail
-
-      - name: Install Android SDK packages - PATOKAN ABANG
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools"
-          sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-35"
-          sdkmanager --sdk_root="$ANDROID_HOME" "build-tools;35.0.0"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-
-      - name: Verify v40 layout and app version
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -q 'async function drawFinanceDonorThanksCard' app/src/main/assets/index.html
-          grep -q 'async function drawDonorThanksCard' app/src/main/assets/index.html
-          grep -q 'const sigW=200,sigH=sigW\*sig.height/sig.width;' app/src/main/assets/index.html
-          grep -q 'drawRizalApproval(ctx,W,1180,120)' app/src/main/assets/index.html
-          grep -q 'drawRizalApproval(ctx,W,1190,120)' app/src/main/assets/index.html
-          grep -q 'Rizal Goechy' app/src/main/assets/index.html
-          grep -q 'Bendahara DKM' app/src/main/assets/index.html
-          test -s app/src/main/assets/stempel-dkm-istiqamah.png
-          grep -q 'versionCode 28' app/build.gradle
-          grep -q "versionName '1.27'" app/build.gradle
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Restore existing release signing key
-        working-directory: ${{ env.PROJECT_DIR }}
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Restore private release signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        shell: bash
         run: |
-          set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Secret ANDROID_KEYSTORE_BASE64 belum diisi."; exit 1; }
+          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "Missing ANDROID_KEYSTORE_BASE64 secret" && exit 1)
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
-          test -s app/release-key.jks
 
-      - name: Build signed Release APK
-        working-directory: ${{ env.PROJECT_DIR }}
+      - name: Build signed release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_PASSWORD"
-          test -n "$ANDROID_KEY_ALIAS"
-          test -n "$ANDROID_KEY_PASSWORD"
-          gradle --no-daemon clean assembleRelease
-          APK="app/build/outputs/apk/release/app-release.apk"
-          test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.masjidistiqamah.jumatberkah' versionCode='28' versionName='1.27'"
+        run: gradle --no-daemon assembleRelease
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v40-Perbaikan-Posisi-Tanda-Tangan-Stempel-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
+          name: MusajiDen-Release-APK
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
