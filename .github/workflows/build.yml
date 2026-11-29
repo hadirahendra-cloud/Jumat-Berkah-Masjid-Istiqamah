@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den v39 - Kartu Ucapan dan Tanda Tangan Bendahara
+name: Build Musaji'Den v40 - Perbaikan Posisi Tanda Tangan dan Stempel
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
     branches:
       - main
     paths:
-      - 'MusajiDen-Android-Source-v39-Kartu-Ucapan-Tanda-Tangan-Bendahara.zip'
+      - 'MusajiDen-Android-Source-v40-Perbaikan-Posisi-Tanda-Tangan-Stempel.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -27,13 +27,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Locate and extract v39 source ZIP
+      - name: Locate and extract v40 source ZIP
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="$(find . -maxdepth 6 -type f -iname 'MusajiDen-Android-Source-v39-Kartu-Ucapan-Tanda-Tangan-Bendahara.zip' -print -quit)"
+          ZIP_FILE="$(find . -maxdepth 6 -type f -iname 'MusajiDen-Android-Source-v40-Perbaikan-Posisi-Tanda-Tangan-Stempel.zip' -print -quit)"
           if [ -z "$ZIP_FILE" ]; then
-            echo "::error::Source ZIP v39 tidak ditemukan. Unggah ZIP v39 ke root repository."
+            echo "::error::Source ZIP v40 tidak ditemukan. Unggah ZIP v40 ke root repository."
             find . -maxdepth 6 -type f -iname '*.zip' -print || true
             exit 1
           fi
@@ -74,20 +74,21 @@ jobs:
           sdkmanager --sdk_root="$ANDROID_HOME" "build-tools;35.0.0"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
 
-      - name: Verify v39 cards, signature, stamp, and app version
+      - name: Verify v40 layout and app version
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'RIZAL_SIGNATURE_DATA' app/src/main/assets/index.html
           grep -q 'async function drawFinanceDonorThanksCard' app/src/main/assets/index.html
           grep -q 'async function drawDonorThanksCard' app/src/main/assets/index.html
+          grep -q 'const sigW=200,sigH=sigW\*sig.height/sig.width;' app/src/main/assets/index.html
+          grep -q 'drawRizalApproval(ctx,W,1180,120)' app/src/main/assets/index.html
+          grep -q 'drawRizalApproval(ctx,W,1190,120)' app/src/main/assets/index.html
           grep -q 'Rizal Goechy' app/src/main/assets/index.html
           grep -q 'Bendahara DKM' app/src/main/assets/index.html
           test -s app/src/main/assets/stempel-dkm-istiqamah.png
-          grep -q 'shareWhatsAppImage(String dataUrl, String caption)' app/src/main/java/com/masjidistiqamah/jumatberkah/MainActivity.java
-          grep -q 'versionCode 27' app/build.gradle
-          grep -q "versionName '1.26'" app/build.gradle
+          grep -q 'versionCode 28' app/build.gradle
+          grep -q "versionName '1.27'" app/build.gradle
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
@@ -121,11 +122,11 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.masjidistiqamah.jumatberkah' versionCode='27' versionName='1.26'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.masjidistiqamah.jumatberkah' versionCode='28' versionName='1.27'"
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v39-Kartu-Ucapan-Tanda-Tangan-Bendahara-APK
+          name: MusajiDen-v40-Perbaikan-Posisi-Tanda-Tangan-Stempel-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
