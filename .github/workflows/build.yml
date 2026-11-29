@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den v28 - Tombol Suka Jumat
+name: Build Musaji'Den v29 - Koreksi Laporan Juni
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
     branches:
       - main
     paths:
-      - 'MusajiDen-Android-Source-v28-Tombol-Suka-Jumat.zip'
+      - 'MusajiDen-Android-Source-v29-Koreksi-Laporan-Juni.zip'
       - '.github/workflows/build.yml'
 
 jobs:
@@ -28,10 +28,12 @@ jobs:
         shell: bash
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit)"
+
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager tidak ditemukan"
             exit 1
           fi
+
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
 
@@ -55,11 +57,14 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Extract Musaji'Den v28 source
+      - name: Extract Musaji'Den v29 source
         shell: bash
         run: |
           mkdir -p extracted
-          unzip -q MusajiDen-Android-Source-v28-Tombol-Suka-Jumat.zip -d extracted
+
+          unzip -q \
+            MusajiDen-Android-Source-v29-Koreksi-Laporan-Juni.zip \
+            -d extracted
 
           PROJECT_DIR="extracted/JumatBerkahAndroid"
 
@@ -75,9 +80,11 @@ jobs:
         shell: bash
         run: |
           cd "$PROJECT_DIR"
-          grep -q "versionCode 16" app/build.gradle
-          grep -q "versionName '1.15'" app/build.gradle
-          echo "Versi v28 terverifikasi"
+
+          grep -q "versionCode 17" app/build.gradle
+          grep -q "versionName '1.16'" app/build.gradle
+
+          echo "Versi Musaji'Den v29 terverifikasi"
 
       - name: Restore existing release signing key
         env:
@@ -108,13 +115,15 @@ jobs:
         shell: bash
         run: |
           APK="$PROJECT_DIR/app/build/outputs/apk/release/app-release.apk"
+
           test -s "$APK"
 
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            verify --verbose "$APK"
 
-      - name: Upload Musaji'Den v28 APK
+      - name: Upload Musaji'Den v29 APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v28-Tombol-Suka-Jumat-APK
+          name: MusajiDen-v29-Koreksi-Laporan-Juni-APK
           path: extracted/JumatBerkahAndroid/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
