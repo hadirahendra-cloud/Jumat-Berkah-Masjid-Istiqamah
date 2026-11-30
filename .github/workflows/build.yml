@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den APK v49
+name: Build Musaji'Den APK v51
 
 on:
   workflow_dispatch:
@@ -15,34 +15,37 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Musaji'Den v49 source ZIP
+      - name: Extract Musaji'Den v51 source ZIP
         id: project
         shell: bash
         run: |
           set -euo pipefail
 
           SOURCE_ZIP="$(find "$GITHUB_WORKSPACE" -type f \
-            -iname 'MusajiDen-Android-Source-v49-Reset-Isian-Ganti-PIN-Bendahara.zip' \
+            -iname 'MusajiDen-Android-Source-v51-Bagikan-Cetak-Reset-PIN.zip' \
             -print -quit)"
 
           if [ -z "$SOURCE_ZIP" ]; then
-            echo "Source ZIP v49 tidak ditemukan di repository."
-            echo "Upload MusajiDen-Android-Source-v49-Reset-Isian-Ganti-PIN-Bendahara.zip ke repository."
+            echo "Source ZIP v51 tidak ditemukan."
+            echo "Upload MusajiDen-Android-Source-v51-Bagikan-Cetak-Reset-PIN.zip ke repository."
             find "$GITHUB_WORKSPACE" -maxdepth 5 -type f -iname '*.zip' -print || true
             exit 1
           fi
 
-          EXTRACT_DIR="$RUNNER_TEMP/musajiden-v49-source"
+          EXTRACT_DIR="$RUNNER_TEMP/musajiden-v51-source"
           mkdir -p "$EXTRACT_DIR"
           unzip -q "$SOURCE_ZIP" -d "$EXTRACT_DIR"
 
           PROJECT_DIR=""
+
           while IFS= read -r SETTINGS_FILE; do
             CANDIDATE="$(dirname "$SETTINGS_FILE")"
+
             if [ -f "$CANDIDATE/app/build.gradle" ]; then
               PROJECT_DIR="$CANDIDATE"
               break
@@ -56,6 +59,7 @@ jobs:
             exit 1
           fi
 
+          PROJECT_DIR="$(realpath "$PROJECT_DIR")"
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Proyek Android ditemukan: $PROJECT_DIR"
 
@@ -64,9 +68,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           grep -F "applicationId 'com.masjidistiqamah.jumatberkah'" app/build.gradle
-          grep -F "versionCode 36" app/build.gradle
-          grep -F "versionName '1.35'" app/build.gradle
+          grep -F "versionCode 38" app/build.gradle
+          grep -F "versionName '1.37'" app/build.gradle
 
       - name: Set up Temurin Java 17
         uses: actions/setup-java@v5
@@ -83,6 +88,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 
           if [ ! -d "$SDK_ROOT" ]; then
@@ -90,13 +96,16 @@ jobs:
             exit 1
           fi
 
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" \
+            -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+
           if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$SDK_ROOT/tools/bin" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+            SDKMANAGER="$(find "$SDK_ROOT/tools/bin" \
+              -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
           fi
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager tidak ditemukan di $SDK_ROOT"
+            echo "sdkmanager tidak ditemukan."
             find "$SDK_ROOT" -maxdepth 6 -type f -name sdkmanager -print || true
             exit 1
           fi
@@ -110,8 +119,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Restore private release signing key
         working-directory: ${{ steps.project.outputs.dir }}
@@ -120,11 +134,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           test -n "$ANDROID_KEYSTORE_BASE64" || {
             echo "Secret ANDROID_KEYSTORE_BASE64 belum tersedia."
             exit 1
           }
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" \
+            | base64 --decode > app/release-key.jks
+
           test -s app/release-key.jks
 
       - name: Build signed release APK
@@ -136,9 +154,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           test -n "$ANDROID_KEYSTORE_PASSWORD"
           test -n "$ANDROID_KEY_ALIAS"
           test -n "$ANDROID_KEY_PASSWORD"
+
           gradle --no-daemon assembleRelease
 
       - name: Verify APK output
@@ -146,13 +166,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           APK="app/build/outputs/apk/release/app-release.apk"
+
           test -s "$APK"
           ls -lh "$APK"
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v49-Release-APK
+          name: MusajiDen-v51-Release-APK
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
