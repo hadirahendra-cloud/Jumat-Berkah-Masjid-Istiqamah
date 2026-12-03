@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den APK v63
+name: Build Musaji'Den APK v63 HOTFIX
 
 on:
   workflow_dispatch:
@@ -19,24 +19,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Musaji'Den v63 source ZIP
+      - name: Extract Musaji'Den v63 HOTFIX source ZIP
         id: project
         shell: bash
         run: |
           set -euo pipefail
 
           SOURCE_ZIP="$(find "$GITHUB_WORKSPACE" -type f \
-            -iname 'MusajiDen-Android-Source-v63-Laporan-Jumat-Berkah-Desain-Baru.zip' \
+            -iname 'MusajiDen-Android-Source-v63-Laporan-Jumat-Berkah-Desain-Baru-FIX.zip' \
             -print -quit)"
 
           if [ -z "$SOURCE_ZIP" ]; then
-            echo "Source ZIP v63 tidak ditemukan di repository."
-            echo "Upload MusajiDen-Android-Source-v63-Laporan-Jumat-Berkah-Desain-Baru.zip ke repository."
-            find "$GITHUB_WORKSPACE" -maxdepth 6 -type f -iname '*.zip' -print || true
+            echo "Source ZIP v63 HOTFIX tidak ditemukan."
+            echo "Pastikan file FIX ZIP diunggah dengan nama persis:"
+            echo "MusajiDen-Android-Source-v63-Laporan-Jumat-Berkah-Desain-Baru-FIX.zip"
+            find "$GITHUB_WORKSPACE" -type f -iname '*.zip' -print || true
             exit 1
           fi
 
-          EXTRACT_DIR="$RUNNER_TEMP/musajiden-v63-source"
+          echo "Source ZIP ditemukan: $SOURCE_ZIP"
+          EXTRACT_DIR="$RUNNER_TEMP/musajiden-v63-hotfix-source"
           mkdir -p "$EXTRACT_DIR"
           unzip -q "$SOURCE_ZIP" -d "$EXTRACT_DIR"
 
@@ -120,10 +122,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_BASE64" || {
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "Secret ANDROID_KEYSTORE_BASE64 belum tersedia."
             exit 1
-          }
+          fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
           test -s app/release-key.jks
 
@@ -153,6 +155,6 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v63-Release-APK
+          name: MusajiDen-v63-HOTFIX-Release-APK
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
