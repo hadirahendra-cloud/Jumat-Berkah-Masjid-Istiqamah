@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den APK v63 Perapian Batas Garis Kuning
+name: Build Musaji'Den APK v63 Perapian Tanpa Gundukan
 
 on:
   workflow_dispatch:
@@ -26,13 +26,13 @@ jobs:
           set -euo pipefail
 
           SOURCE_ZIP="$(find "$GITHUB_WORKSPACE" -type f \
-            -iname 'MusajiDen-Android-Source-v63-PERAPIAN-BATAS-GARIS-KUNING.zip' \
+            -iname 'MusajiDen-Android-Source-v63-PERAPIAN-TANPA-GUNDUKAN.zip' \
             -print -quit)"
 
           if [ -z "$SOURCE_ZIP" ]; then
             echo "Source ZIP v63 HOTFIX tidak ditemukan."
             echo "Pastikan file FIX ZIP diunggah ke repository dengan nama persis:"
-            echo "MusajiDen-Android-Source-v63-PERAPIAN-BATAS-GARIS-KUNING.zip"
+            echo "MusajiDen-Android-Source-v63-PERAPIAN-TANPA-GUNDUKAN.zip"
             echo "Daftar ZIP yang ditemukan:"
             find "$GITHUB_WORKSPACE" -type f -iname '*.zip' -print || true
             exit 1
@@ -68,8 +68,8 @@ jobs:
         run: |
           set -euo pipefail
           grep -F "applicationId 'com.masjidistiqamah.jumatberkah'" app/build.gradle
-          grep -F "versionCode 52" app/build.gradle
-          grep -F "versionName '1.51'" app/build.gradle
+          grep -F "versionCode 53" app/build.gradle
+          grep -F "versionName '1.52'" app/build.gradle
 
       - name: Set up Temurin Java 17
         uses: actions/setup-java@v5
@@ -156,6 +156,6 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v63-PERAPIAN-GARIS-KUNING-Release-APK
+          name: MusajiDen-v63-PERAPIAN-TANPA-GUNDUKAN-Release-APK
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
