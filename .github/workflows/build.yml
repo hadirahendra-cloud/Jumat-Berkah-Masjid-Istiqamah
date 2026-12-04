@@ -1,5 +1,5 @@
 
-name: Build Musaji'Den APK v65 Warna Latar Langit Pegunungan
+name: Build Musaji'Den APK v66 Latar Bawah Kartu Ucapan
 
 on:
   workflow_dispatch:
@@ -19,20 +19,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Musaji'Den v65 source ZIP
+      - name: Extract Musaji'Den v66 source ZIP
         id: project
         shell: bash
         run: |
           set -euo pipefail
           SOURCE_ZIP="$(find "$GITHUB_WORKSPACE" -type f \
-            -iname 'MusajiDen-Android-Source-v65-WARNA-LATAR-LANGIT-PEGUNUNGAN.zip' \
+            -iname 'MusajiDen-Android-Source-v66-LATAR-BAWAH-KARTU-UCAPAN.zip' \
             -print -quit)"
           if [ -z "$SOURCE_ZIP" ]; then
-            echo "Source ZIP v65 tidak ditemukan."
+            echo "Source ZIP v66 tidak ditemukan."
             find "$GITHUB_WORKSPACE" -type f -iname '*.zip' -print || true
             exit 1
           fi
-          EXTRACT_DIR="$RUNNER_TEMP/musajiden-v65-source"
+          EXTRACT_DIR="$RUNNER_TEMP/musajiden-v66-source"
           mkdir -p "$EXTRACT_DIR"
           unzip -q "$SOURCE_ZIP" -d "$EXTRACT_DIR"
           PROJECT_DIR=""
@@ -55,8 +55,8 @@ jobs:
         run: |
           set -euo pipefail
           grep -F "applicationId 'com.masjidistiqamah.jumatberkah'" app/build.gradle
-          grep -F "versionCode 55" app/build.gradle
-          grep -F "versionName '1.54'" app/build.gradle
+          grep -F "versionCode 56" app/build.gradle
+          grep -F "versionName '1.55'" app/build.gradle
 
       - name: Set up Temurin Java 17
         uses: actions/setup-java@v5
@@ -138,6 +138,6 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v65-Warna-Latar-Langit-Pegunungan-Release-APK
+          name: MusajiDen-v66-Latar-Bawah-Kartu-Ucapan-Release-APK
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
