@@ -1,168 +1,96 @@
 
-name: Build Musaji'Den APK v70 Urutan Waktu Kosongkan Donatur
+name: Backup Musaji'Den
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - '**'
-      - '!README.md'
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  backup:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository Lengkap
         uses: actions/checkout@v4
-
-      - name: Extract Musaji'Den v70 source ZIP
-        id: project
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          SOURCE_ZIP="$(find "$GITHUB_WORKSPACE" -type f \
-            -iname 'MusajiDen-Android-Source-v70-URUTAN-WAKTU-KOSONGKAN-DONATUR.zip' \
-            -print -quit)"
-
-          if [ -z "$SOURCE_ZIP" ]; then
-            echo "Source ZIP v70 tidak ditemukan."
-            find "$GITHUB_WORKSPACE" -type f -iname '*.zip' -print || true
-            exit 1
-          fi
-
-          EXTRACT_DIR="$RUNNER_TEMP/musajiden-v70-source"
-          mkdir -p "$EXTRACT_DIR"
-          unzip -q "$SOURCE_ZIP" -d "$EXTRACT_DIR"
-
-          PROJECT_DIR=""
-          while IFS= read -r SETTINGS_FILE; do
-            CANDIDATE="$(dirname "$SETTINGS_FILE")"
-            if [ -f "$CANDIDATE/app/build.gradle" ]; then
-              PROJECT_DIR="$CANDIDATE"
-              break
-            fi
-          done < <(find "$EXTRACT_DIR" -type f -name settings.gradle -print)
-
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Folder proyek Android tidak ditemukan."
-            exit 1
-          fi
-
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Verify application identity and version
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -F "applicationId 'com.masjidistiqamah.jumatberkah'" app/build.gradle
-          grep -F "versionCode 60" app/build.gradle
-          grep -F "versionName '1.59'" app/build.gradle
-
-      - name: Set up Temurin Java 17
-        uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: '17'
+          fetch-depth: 0
 
-      - name: Set up Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Locate Android SDK and sdkmanager
+      - name: Siapkan Folder Backup
         shell: bash
         run: |
           set -euo pipefail
 
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p backup/MusajiDen/Repository
 
-          if [ ! -d "$SDK_ROOT" ]; then
-            echo "Android SDK tidak ditemukan: $SDK_ROOT"
-            exit 1
+          git archive HEAD | tar -x \
+            -C backup/MusajiDen/Repository
+
+          echo "BACKUP MUSAJI'DEN" > backup/MusajiDen/INFO-BACKUP.txt
+          echo "Tanggal: $(date -u '+%d-%m-%Y %H:%M:%S UTC')" >> backup/MusajiDen/INFO-BACKUP.txt
+          echo "Repository: Jumat-Berkah-Masjid-Istiqamah" >> backup/MusajiDen/INFO-BACKUP.txt
+          echo "Aplikasi: Musaji'Den" >> backup/MusajiDen/INFO-BACKUP.txt
+          echo "Source: v70 - Urutan Waktu Kosongkan Donatur" >> backup/MusajiDen/INFO-BACKUP.txt
+          echo "Branch: $GITHUB_REF_NAME" >> backup/MusajiDen/INFO-BACKUP.txt
+          echo "Commit: $GITHUB_SHA" >> backup/MusajiDen/INFO-BACKUP.txt
+
+      - name: Backup Riwayat Git
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git bundle create \
+            backup/MusajiDen/MusajiDen-Git-History.bundle \
+            --all
+
+          git bundle verify \
+            backup/MusajiDen/MusajiDen-Git-History.bundle
+
+      - name: Periksa Source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SOURCE_ZIP="backup/MusajiDen/Repository/MusajiDen-Android-Source-v70-URUTAN-WAKTU-KOSONGKAN-DONATUR.zip"
+
+          if [ -f "$SOURCE_ZIP" ]; then
+            unzip -t "$SOURCE_ZIP"
+            echo "Source ZIP v70 berhasil ditemukan."
+          else
+            echo "PERINGATAN: Source ZIP v70 tidak ditemukan."
+            find backup/MusajiDen/Repository -type f -iname '*.zip'
           fi
 
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f \
-            -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
-
-          if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$SDK_ROOT/tools/bin" -type f \
-              -name sdkmanager 2>/dev/null | head -n 1 || true)"
-          fi
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager tidak ditemukan."
-            exit 1
-          fi
-
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-
-      - name: Install Android SDK packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Restore private release signing key
-        working-directory: ${{ steps.project.outputs.dir }}
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      - name: Buat ZIP Backup
         shell: bash
         run: |
           set -euo pipefail
 
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "Secret ANDROID_KEYSTORE_BASE64 belum tersedia."
-            exit 1
-          fi
+          ZIP_NAME="MusajiDen-Full-Backup-$(date -u +%Y%m%d-%H%M%S).zip"
 
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" \
-            | base64 --decode > app/release-key.jks
+          zip -qr "$ZIP_NAME" backup/MusajiDen
 
-          test -s app/release-key.jks
+          test -s "$ZIP_NAME"
+          unzip -t "$ZIP_NAME"
 
-      - name: Build signed release APK
-        working-directory: ${{ steps.project.outputs.dir }}
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          echo "BACKUP_FILE=$ZIP_NAME" >> "$GITHUB_ENV"
+
+      - name: Buat Checksum Backup
         shell: bash
         run: |
           set -euo pipefail
 
-          test -n "$ANDROID_KEYSTORE_PASSWORD"
-          test -n "$ANDROID_KEY_ALIAS"
-          test -n "$ANDROID_KEY_PASSWORD"
+          sha256sum "$BACKUP_FILE" > "$BACKUP_FILE.sha256"
 
-          gradle --no-daemon assembleRelease
+          cat "$BACKUP_FILE.sha256"
 
-      - name: Verify APK output
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK="app/build/outputs/apk/release/app-release.apk"
-          test -s "$APK"
-          ls -lh "$APK"
-
-      - name: Upload signed APK
+      - name: Upload Backup Musaji'Den
         uses: actions/upload-artifact@v4
         with:
-          name: MusajiDen-v70-Urutan-Waktu-Kosongkan-Donatur-Release-APK
-          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/release/app-release.apk
+          name: MusajiDen-Full-Backup
+          path: |
+            ${{ env.BACKUP_FILE }}
+            ${{ env.BACKUP_FILE }}.sha256
           if-no-files-found: error
+          retention-days: 90
